@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prenota una sala – Casa della Comunità</title>
+<style>
+  :root{
+    --bg:#f6f4ef; --ink:#222; --muted:#6b6b6b; --card:#fff; --line:#d8d4c8;
+    --green:#2f8f4e; --green-bg:#dff3e4; --orange:#d98a1f; --orange-bg:#fdebd0;
+    --busy:#e5e5e5; --sel:#1f5fbf;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.4}
+  header{padding:16px;text-align:center}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:6px 0 0;color:var(--muted);font-size:.95rem}
+  main{max-width:960px;margin:0 auto;padding:0 12px 40px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin:8px 0 12px;font-size:.9rem}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:16px;height:16px;border-radius:4px;border:2px solid;display:inline-block}
+  .legend .d{background:var(--green-bg);border-color:var(--green)}
+  .legend .p{background:var(--orange-bg);border-color:var(--orange)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:16px}
+  .card h2{font-size:1.05rem;margin:4px 6px 8px}
+  svg{width:100%;height:auto;display:block}
+  .room{stroke-width:3;cursor:pointer;transition:filter .15s}
+  .room.direct{fill:var(--green-bg);stroke:var(--green)}
+  .room.phone{fill:var(--orange-bg);stroke:var(--orange)}
+  .room:hover,.room:focus{filter:brightness(.93);outline:none}
+  .rlabel{font:700 22px system-ui,sans-serif;fill:#222;pointer-events:none;text-anchor:middle}
+  .rsub{font:13px system-ui,sans-serif;fill:#555;pointer-events:none;text-anchor:middle}
+  .static{fill:#ece9df;stroke:#b9b4a4;stroke-width:2}
+  .slabel{font:12px system-ui,sans-serif;fill:#777;text-anchor:middle}
+  .others{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .others button{all:unset;cursor:pointer;padding:12px;border-radius:12px;border:2px solid;display:block}
+  .others button.direct{background:var(--green-bg);border-color:var(--green)}
+  .others button.phone{background:var(--orange-bg);border-color:var(--orange)}
+  .others b{display:block;font-size:1.05rem}
+  .others small{color:#555}
+  /* modal */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:10}
+  .overlay.open{display:flex}
+  .sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px 24px}
+  @media(min-width:640px){.overlay{align-items:center}.sheet{border-radius:18px}}
+  .sheet h3{margin:0;font-size:1.25rem}
+  .sheet .sub{color:var(--muted);margin:2px 0 12px}
+  .close{float:right;border:0;background:#eee;border-radius:50%;width:36px;height:36px;font-size:1.2rem;cursor:pointer}
+  label{display:block;font-weight:600;margin:12px 0 4px;font-size:.92rem}
+  input,textarea{width:100%;padding:11px;border:1px solid #bbb;border-radius:10px;font:inherit}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .slot{padding:10px 0;border:1px solid var(--green);background:#fff;border-radius:10px;font:inherit;cursor:pointer}
+  .slot:disabled{background:var(--busy);border-color:var(--busy);color:#999;cursor:not-allowed;text-decoration:line-through}
+  .slot.sel{background:var(--sel);border-color:var(--sel);color:#fff}
+  .hint{font-size:.85rem;color:var(--muted);margin:6px 0}
+  .summary{background:#eef4ff;border-radius:10px;padding:10px;margin:12px 0;font-weight:600;display:none}
+  .btn{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font:700 1rem system-ui;cursor:pointer;margin-top:8px}
+  .btn:disabled{background:#aaa;cursor:not-allowed}
+  .btn.phone{background:var(--orange);display:block;text-align:center;text-decoration:none}
+  .btn.wa{background:#25D366;display:block;text-align:center;text-decoration:none}
+  .msg{margin-top:10px;padding:10px;border-radius:10px;display:none}
+  .msg.ok{display:block;background:#e3f5e8;color:#17602f}
+  .msg.err{display:block;background:#fde7e7;color:#8f1d1d}
+  .hp{position:absolute;left:-9999px}
+  .demo{background:#fff3cd;color:#7a5b00;text-align:center;padding:6px;font-size:.85rem}
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo" hidden>Modalità DEMO: le prenotazioni restano solo su questo dispositivo. Collega Google Calendar (vedi guida) per renderle reali.</div>
+<header>
+  <h1>Prenota una sala</h1>
+  <p>Casa della Comunità – Via Nazionale · Tocca una stanza sulla mappa</p>
+</header>
+<main>
+  <div class="legend">
+    <span><i class="d"></i> Prenotazione online</span>
+    <span><i class="p"></i> Su richiesta (telefono / WhatsApp)</span>
+  </div>
+
+  <div class="card">
+    <h2>1° piano</h2>
+    <svg id="map" viewBox="40 40 860 650" role="img" aria-label="Mappa del 1° piano"></svg>
+  </div>
+
+  <div class="card">
+    <h2>Altre stanze</h2>
+    <div class="others" id="others"></div>
+  </div>
+</main>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <button class="close" id="closeBtn" aria-label="Chiudi">✕</button>
+    <h3 id="mTitle"></h3>
+    <div class="sub" id="mSub"></div>
+    <div id="mBody"></div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIGURAZIONE ===================== */
+const CONFIG = {
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbz5e2B7WZKY4_cDc75aOnWyf4-k0mkrzybOgQJ-uiCpUYmtK2rpeZ-8VkkbvSW7PIFh/exec',      // incolla qui l'URL dell'app web di Google Apps Script
+  PHONE: '0444 000000',     // numero per chiamare (modifica!)
+  WHATSAPP: '393401457103', // numero WhatsApp con prefisso internazionale, senza + (es. 39333...)
+  OPEN_HOUR: 8,             // prima fascia oraria
+  CLOSE_HOUR: 23,           // chiusura (l'ultima fascia finisce alle 23:00)
+  MAX_DAYS_AHEAD: 90
+};
+
+/* mode: 'direct' = si prenota online | 'phone' = si prenota chiamando.
+   ATTENZIONE: i valori sotto sono un ESEMPIO, da correggere. */
+const ROOMS = {
+  A11:{name:'A11', floor:'1° piano', mode:'direct'},
+  A12:{name:'A12', floor:'1° piano', mode:'direct'},
+  A13:{name:'A13', floor:'1° piano', mode:'direct'},
+  C11:{name:'C11', floor:'1° piano', note:'ex-Scout', mode:'direct'},
+  C12:{name:'C12', floor:'1° piano', note:'Cucina', mode:'phone'},
+  C13:{name:'C13', floor:'1° piano', note:'Teatro', mode:'direct'},
+  C14:{name:'C14', floor:'1° piano', mode:'direct'},
+  C15:{name:'C15', floor:'1° piano', mode:'direct'},
+  MANSARDA:{name:'Mansarda', floor:'2° piano', mode:'direct'},
+  CAPPELLINA:{name:'Cappellina', floor:'2° piano', mode:'direct'},
+  A03:{name:'Sala prove (A03)', floor:'Piano terra', mode:'direct'},
+  A01:{name:'Ufficio stampante (A01)', floor:'Piano terra', mode:'direct'}
+};
+
+/* Disposizione sulla mappa: x, y, larghezza, altezza */
+const LAYOUT = {
+  A13:[75,222,117,192], A12:[75,414,117,198], A11:[267,447,111,165],
+  C14:[468,225,111,189], C15:[579,222,81,78], C13:[381,483,210,129],
+  C12:[672,483,186,117], C11:[696,69,135,195]
+};
+const OTHERS = ['MANSARDA','CAPPELLINA','A03','A01'];
+
+/* ===================== MAPPA ===================== */
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('map');
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent||svg).appendChild(e); return e;
+}
+function text(str, x, y, cls, parent){ const t = el('text',{x,y,class:cls},parent); t.textContent = str; return t; }
+
+function drawMap(){
+  svg.innerHTML = '';
+  // corridoio / sfondo
+  el('rect',{x:60,y:60,width:810,height:570,rx:10,fill:'#faf8f2',stroke:'#cfc9b8','stroke-width':2});
+  // elementi fissi
+  const S = (x,y,w,h,label)=>{ el('rect',{x,y,width:w,height:h,class:'static'}); if(label){ const t=text(label,x+w/2,y+h/2+4,'slabel'); } };
+  S(192,222,39,78,'');            text('scale',211,265,'slabel');
+  S(231,222,39,78,'');            text('ascens.',250,265,'slabel');
+  S(270,222,52,150,'');           text('bagno',296,300,'slabel');
+  S(322,222,53,150,'');           text('bagno',348,300,'slabel');
+  S(660,222,36,78,'');            text('scale',678,265,'slabel');
+  // stanze cliccabili
+  for (const id in LAYOUT){
+    const [x,y,w,h] = LAYOUT[id], r = ROOMS[id];
+    const g = el('g',{tabindex:0,role:'button','aria-label':'Prenota '+r.name});
+    el('rect',{x,y,width:w,height:h,rx:6,class:'room '+r.mode},g);
+    text(r.name,x+w/2,y+h/2,'rlabel',g);
+    if (r.note) text(r.note,x+w/2,y+h/2+20,'rsub',g);
+    g.addEventListener('click',()=>openRoom(id));
+    g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openRoom(id);} });
+  }
+  // bussola e strada
+  text('N ↑',100,110,'slabel');
+  text('VIA NAZIONALE',465,665,'slabel');
+}
+
+function drawOthers(){
+  const box = document.getElementById('others'); box.innerHTML='';
+  OTHERS.forEach(id=>{
+    const r = ROOMS[id], b = document.createElement('button');
+    b.className = r.mode;
+    b.innerHTML = '<b>'+r.name+'</b><small>'+r.floor+' · '+(r.mode==='direct'?'prenotazione online':'su richiesta')+'</small>';
+    b.onclick = ()=>openRoom(id);
+    box.appendChild(b);
+  });
+}
+
+/* ===================== DISPONIBILITÀ ===================== */
+const isDemo = !CONFIG.APPS_SCRIPT_URL;
+if (isDemo) document.getElementById('demoBar').hidden = false;
+
+const pad = n => String(n).padStart(2,'0');
+const todayStr = () => { const d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); };
+const toMs = (date,h,m=0) => new Date(date+'T'+pad(h)+':'+pad(m)+':00').getTime();
+
+function hash(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h); }
+
+async function loadBusy(room, date){
+  if (!isDemo){
+    const url = CONFIG.APPS_SCRIPT_URL+'?action=busy&room='+encodeURIComponent(room)+'&date='+date;
+    const res = await fetch(url); const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    return data.busy.map(b=>({s:new Date(b.start).getTime(), e:new Date(b.end).getTime()}));
+  }
+  // demo: qualche fascia occupata finta + prenotazioni salvate in locale
+  const busy = [];
+  const h = hash(room+date);
+  const start = CONFIG.OPEN_HOUR + (h % 6);
+  busy.push({s:toMs(date,start), e:toMs(date,start+2)});
+  const saved = JSON.parse(localStorage.getItem('demoBookings')||'[]');
+  saved.filter(b=>b.room===room&&b.date===date).forEach(b=>busy.push({s:b.s,e:b.e}));
+  return busy;
+}
+
+async function sendBooking(p){
+  if (!isDemo){
+    const res = await fetch(CONFIG.APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify(p)});
+    return await res.json();
+  }
+  const [sh,sm]=p.start.split(':').map(Number), [eh,em]=p.end.split(':').map(Number);
+  const saved = JSON.parse(localStorage.getItem('demoBookings')||'[]');
+  saved.push({room:p.room,date:p.date,s:toMs(p.date,sh,sm),e:toMs(p.date,eh,em)});
+  localStorage.setItem('demoBookings',JSON.stringify(saved));
+  return {ok:true};
+}
+
+/* ===================== FINESTRA DI PRENOTAZIONE ===================== */
+const overlay = document.getElementById('overlay');
+const mBody = document.getElementById('mBody');
+let current = null, busy = [], sel = null, slots = [];
+
+function closeModal(){ overlay.classList.remove('open'); document.body.style.overflow=''; }
+document.getElementById('closeBtn').onclick = closeModal;
+overlay.addEventListener('click',e=>{ if(e.target===overlay) closeModal(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+
+function openRoom(id){
+  current = id; const r = ROOMS[id];
+  document.getElementById('mTitle').textContent = r.name;
+  document.getElementById('mSub').textContent = r.floor + (r.note?' · '+r.note:'');
+  overlay.classList.add('open'); document.body.style.overflow='hidden';
+
+  if (r.mode==='phone'){
+    const wa = 'https://wa.me/'+CONFIG.WHATSAPP+'?text='+encodeURIComponent(
+      'Buongiorno, vorrei prenotare la sala '+r.name+(r.note?' ('+r.note+')':'')+'. Data e orario: … Nome/gruppo: …');
+    mBody.innerHTML =
+      '<p>Questa sala si prenota <b>su richiesta</b>: chiama oppure scrivi su WhatsApp e attendi la conferma.</p>'+
+      '<a class="btn phone" href="tel:'+CONFIG.PHONE.replace(/\s/g,'')+'">📞 Chiama '+CONFIG.PHONE+'</a>'+
+      '<a class="btn wa" href="'+wa+'" target="_blank" rel="noopener">💬 Scrivi su WhatsApp</a>'+
+      '<p class="hint">Indica sala, data, orario e nome del gruppo. La prenotazione è valida solo dopo la nostra risposta.</p>';
+    return;
+  }
+  const max = new Date(Date.now()+CONFIG.MAX_DAYS_AHEAD*864e5);
+  const maxStr = max.getFullYear()+'-'+pad(max.getMonth()+1)+'-'+pad(max.getDate());
+  mBody.innerHTML =
+    '<label for="date">Data</label>'+
+    '<input type="date" id="date" min="'+todayStr()+'" max="'+maxStr+'" value="'+todayStr()+'">'+
+    '<label>Fascia oraria</label>'+
+    '<div class="hint">Tocca l\'ora di inizio, poi quella di fine (le ore grigie sono occupate).</div>'+
+    '<div class="slots" id="slots"></div>'+
+    '<div class="summary" id="summary"></div>'+
+    '<form id="form" autocomplete="on">'+
+      '<label for="name">Nome e cognome</label><input id="name" required maxlength="80">'+
+      '<label for="phone">Telefono</label><input id="phone" type="tel" required maxlength="25">'+
+      '<label for="reason">Gruppo / motivo</label><textarea id="reason" rows="2" required maxlength="200"></textarea>'+
+      '<input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">'+
+      '<button class="btn" id="submit" type="submit" disabled>Prenota</button>'+
+    '</form>'+
+    '<div class="msg" id="msg"></div>';
+  document.getElementById('date').addEventListener('change',refresh);
+  document.getElementById('form').addEventListener('submit',submit);
+  refresh();
+}
+
+async function refresh(){
+  const date = document.getElementById('date').value;
+  sel = null; updateSummary();
+  const box = document.getElementById('slots');
+  box.innerHTML = '<div class="hint" style="grid-column:1/-1">Controllo disponibilità…</div>';
+  try { busy = await loadBusy(current,date); }
+  catch(err){ box.innerHTML = '<div class="msg err" style="display:block;grid-column:1/-1">Impossibile leggere il calendario. Riprova.</div>'; return; }
+  renderSlots(date);
+}
+
+function renderSlots(date){
+  const box = document.getElementById('slots'); box.innerHTML=''; slots=[];
+  const now = Date.now();
+  for (let h=CONFIG.OPEN_HOUR; h<CONFIG.CLOSE_HOUR; h++){
+    const s = toMs(date,h), e = toMs(date,h+1);
+    const taken = busy.some(b=>b.s<e && b.e>s) || e<=now;
+    const i = slots.length; slots.push({h,taken});
+    const b = document.createElement('button');
+    b.type='button'; b.className='slot'; b.textContent=pad(h)+':00'; b.disabled=taken;
+    b.onclick=()=>pick(i); box.appendChild(b);
+  }
+  paint();
+}
+
+function pick(i){
+  if (!sel || sel.a!==sel.b){ sel={a:i,b:i}; }
+  else {
+    const lo=Math.min(sel.a,i), hi=Math.max(sel.a,i);
+    let ok=true; for(let k=lo;k<=hi;k++) if(slots[k].taken) ok=false;
+    sel = ok ? {a:lo,b:hi} : {a:i,b:i};
+  }
+  paint(); updateSummary();
+}
+function paint(){
+  document.querySelectorAll('.slot').forEach((b,i)=>{
+    b.classList.toggle('sel', !!sel && i>=sel.a && i<=sel.b);
+  });
+}
+function range(){
+  if(!sel) return null;
+  return {start:pad(slots[sel.a].h)+':00', end:pad(slots[sel.b].h+1)+':00'};
+}
+function updateSummary(){
+  const s = document.getElementById('summary'), sub = document.getElementById('submit'), r = range();
+  if (!s) return;
+  s.style.display = r?'block':'none';
+  if (r) s.textContent = 'Dalle '+r.start+' alle '+r.end;
+  sub.disabled = !r;
+}
+
+async function submit(ev){
+  ev.preventDefault();
+  if (document.getElementById('website').value) return; // anti-spam
+  const r = range(); if(!r) return;
+  const btn = document.getElementById('submit'), msg = document.getElementById('msg');
+  btn.disabled = true; btn.textContent='Invio…'; msg.className='msg';
+  const payload = {
+    room:current, date:document.getElementById('date').value, start:r.start, end:r.end,
+    name:document.getElementById('name').value.trim(),
+    phone:document.getElementById('phone').value.trim(),
+    reason:document.getElementById('reason').value.trim()
+  };
+  try{
+    const res = await sendBooking(payload);
+    if (res.ok){
+      msg.className='msg ok';
+      msg.textContent='✅ Prenotazione confermata: '+ROOMS[current].name+', '+payload.date+' dalle '+r.start+' alle '+r.end+'.';
+    } else {
+      msg.className='msg err';
+      msg.textContent='⚠️ '+(res.error||'Fascia non più disponibile. Scegline un\'altra.');
+    }
+  }catch(e){
+    msg.className='msg err'; msg.textContent='⚠️ Errore di connessione. Riprova.';
+  }
+  btn.textContent='Prenota';
+  await refresh();
+}
+
+drawMap(); drawOthers();
+</script>
+</body>
+</html>

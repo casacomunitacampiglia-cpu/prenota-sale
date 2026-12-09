@@ -137,6 +137,12 @@ function drawMap(){
   for (const id in LAYOUT){
     const [x,y,w,h] = LAYOUT[id], r = ROOMS[id];
     if (!r) continue;
+    if (r.private){   // sala riservata: grigia, non cliccabile
+      el('rect',{x,y,width:w,height:h,rx:6,class:'static'});
+      text(r.name,x+w/2,y+h/2,'slabel');
+      text('riservata',x+w/2,y+h/2+18,'slabel');
+      continue;
+    }
     const g = el('g',{tabindex:0,role:'button','aria-label':'Apri '+r.name});
     el('rect',{x,y,width:w,height:h,rx:6,class:'room '+r.mode},g);
     text(r.name,x+w/2,y+h/2,'rlabel',g);
@@ -151,7 +157,7 @@ function drawMap(){
 function drawOthers(){
   const box = document.getElementById('others'); box.innerHTML='';
   OTHERS.forEach(id=>{
-    const r = ROOMS[id]; if(!r) return;
+    const r = ROOMS[id]; if(!r || r.private) return;
     const b = mk('button'); b.className = r.mode;
     b.append(mk('b',r.name), mk('small',r.floor+' · '+(r.mode==='direct'?'prenotazione online':'su richiesta')));
     b.onclick = ()=>openRoom(id);
@@ -166,6 +172,7 @@ if (isDemo) document.getElementById('demoBar').hidden = false;
 const pad = n => String(n).padStart(2,'0');
 const todayStr = () => { const d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); };
 const toMs = (date,h,m=0) => new Date(date+'T'+pad(h)+':'+pad(m)+':00').getTime();
+const hm = m => pad(Math.floor(m/60))+':'+pad(m%60);
 function hash(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h); }
 
 async function loadBusy(room, date){
@@ -243,7 +250,7 @@ function openRoom(id){
     '<label for="date">Data</label>'+
     '<input type="date" id="date" min="'+todayStr()+'" max="'+maxStr+'" value="'+todayStr()+'">'+
     '<label>Fascia oraria</label>'+
-    '<div class="hint">Tocca l\'ora di inizio, poi quella di fine (le ore grigie sono occupate).</div>'+
+    '<div class="hint">Tocca l\'orario di inizio, poi quello di fine: la fascia scelta dura fino alla fine dell\'ultimo blocco (i blocchi grigi sono occupati).</div>'+
     '<div class="slots" id="slots"></div>'+
     '<div class="summary" id="summary"></div>'+
     '<form id="form" autocomplete="on">'+
@@ -275,11 +282,12 @@ async function refresh(){
 function renderSlots(date){
   const box = document.getElementById('slots'); box.innerHTML=''; slots=[];
   const now = Date.now();
-  for (let h=CONFIG.OPEN_HOUR; h<CONFIG.CLOSE_HOUR; h++){
-    const s = toMs(date,h), e = toMs(date,h+1);
+  const step = CONFIG.SLOT_MINUTES || 60;
+  for (let m=CONFIG.OPEN_HOUR*60; m+step<=CONFIG.CLOSE_HOUR*60; m+=step){
+    const s = toMs(date,Math.floor(m/60),m%60), e = toMs(date,Math.floor((m+step)/60),(m+step)%60);
     const taken = busy.some(b=>b.s<e && b.e>s) || e<=now;
-    const i = slots.length; slots.push({h,taken});
-    const b = mk('button',pad(h)+':00','slot'); b.type='button'; b.disabled=taken;
+    const i = slots.length; slots.push({m,taken});
+    const b = mk('button',hm(m),'slot'); b.type='button'; b.disabled=taken;
     b.onclick=()=>pick(i); box.appendChild(b);
   }
   paint();
@@ -298,7 +306,7 @@ function paint(){
 }
 function range(){
   if(!sel) return null;
-  return {start:pad(slots[sel.a].h)+':00', end:pad(slots[sel.b].h+1)+':00'};
+  return {start:hm(slots[sel.a].m), end:hm(slots[sel.b].m+(CONFIG.SLOT_MINUTES||60))};
 }
 function updateSummary(){
   const s = document.getElementById('summary'), sub = document.getElementById('submit'), r = range();
@@ -349,19 +357,22 @@ function showBooked(p,res){
 /* ===================== SEGNALA UN GUASTO ===================== */
 function openFault(preId){
   openModal('Segnala un guasto','L\'amministratore riceverà subito la segnalazione.');
-  const opts = Object.keys(ROOMS).map(id=>'<option value="'+id+'"'+(id===preId?' selected':'')+'>'+
-    ROOMS[id].name.replace(/</g,'&lt;')+' ('+ROOMS[id].floor+')</option>').join('');
+  const opts = Object.keys(ROOMS).filter(id=>!ROOMS[id].private).map(id=>'<option value="'+id+'"'+(id===preId?' selected':'')+'>'+
+    ROOMS[id].name.replace(/</g,'&lt;')+' ('+ROOMS[id].floor+')</option>').join('') + '<option value="ALTRO">Altra zona / non so</option>';
   mBody.innerHTML =
     '<form id="fform">'+
       '<label for="froom">Dove?</label><select id="froom" required><option value="">Seleziona la sala…</option>'+opts+'</select>'+
       '<label for="fdesc">Cosa non funziona?</label><textarea id="fdesc" rows="4" required minlength="5" maxlength="500" placeholder="Es. la luce non si accende, il riscaldamento è rotto, perdita d\'acqua…"></textarea>'+
-      '<label for="fcontact">Come ti contattiamo? (facoltativo)</label><input id="fcontact" maxlength="100" placeholder="Telefono o email">'+
+      '<label for="fcontact">Il tuo numero di telefono (obbligatorio, per ricontattarti)</label><input id="fcontact" type="tel" required maxlength="25" placeholder="Es. 333 1234567">'+
       '<input class="hp" id="fweb" tabindex="-1" autocomplete="off" aria-hidden="true">'+
       '<button class="btn" id="fsubmit" type="submit">Invia segnalazione</button>'+
     '</form><div class="msg" id="fmsg"></div>';
   document.getElementById('fform').addEventListener('submit', async ev=>{
     ev.preventDefault();
     const btn = document.getElementById('fsubmit'), msg = document.getElementById('fmsg');
+    if (document.getElementById('fcontact').value.replace(/\D/g,'').length < 6){
+      msg.className='msg err'; msg.textContent='⚠️ Inserisci un numero di telefono valido.'; return;
+    }
     btn.disabled = true; btn.textContent='Invio…'; msg.className='msg';
     try{
       const res = await sendFault({room:document.getElementById('froom').value,

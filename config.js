@@ -9,6 +9,7 @@ const CONFIG = {
   PHONE: '0444 000000',      // numero da chiamare (modifica!)
   WHATSAPP: '393401457103',  // numero WhatsApp con prefisso, senza + (es. 39333123456)
   OPEN_HOUR: 8,              // prima fascia oraria
+  SLOT_MINUTES: 30, 
   CLOSE_HOUR: 23,            // chiusura: l'ultima fascia finisce alle 23:00
   MAX_DAYS_AHEAD: 90         // quanti giorni in avanti si può prenotare
 };
@@ -31,7 +32,7 @@ const ROOMS = {
   C14: {name:'C14', floor:'1° piano', mode:'direct'},
   C15: {name:'C15', floor:'1° piano', mode:'direct'},
 
-  TEATRO: {name:'Teatro', floor:'1° piano', mode:'direct'},
+  TEATRO: {name:'Teatro', floor:'1° piano', mode:'phone'},
   CUCINA: {name:'Cucina', floor:'1° piano', mode:'phone'},
 
   MANSARDA_CAPPELLINA: {name:'Mansarda – Cappellina', floor:'2° piano', mode:'direct'},

@@ -11,8 +11,9 @@
   main{max-width:760px;margin:0 auto;padding:16px}
   h1{font-size:1.3rem;margin:4px 0 12px}
   .card{background:#fff;border:1px solid #d8d4c8;border-radius:14px;padding:14px;margin-bottom:14px}
+  .card.warn{background:#fff8dc;border-color:#e3cf85}
   label{display:block;font-weight:600;font-size:.9rem;margin:10px 0 4px}
-  input,select{width:100%;padding:10px;border:1px solid #bbb;border-radius:10px;font:inherit;background:#fff}
+  input,select,textarea{width:100%;padding:10px;border:1px solid #bbb;border-radius:10px;font:inherit;background:#fff}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   button{font:inherit;cursor:pointer}
   .btn{width:100%;padding:12px;border:0;border-radius:10px;background:#2f8f4e;color:#fff;font-weight:700;margin-top:10px}
@@ -22,6 +23,7 @@
   .ev b{display:block}
   .ev small{color:#666;white-space:pre-line}
   .del{border:0;background:#fde7e7;color:#8f1d1d;border-radius:8px;padding:8px 10px;font-weight:700}
+  .done{border:0;background:#e3f5e8;color:#17602f;border-radius:8px;padding:8px 10px;font-weight:700}
   .msg{padding:10px;border-radius:10px;margin-top:10px;display:none}
   .msg.err{display:block;background:#fde7e7;color:#8f1d1d}
   .msg.ok{display:block;background:#e3f5e8;color:#17602f}
@@ -34,7 +36,6 @@
 <main>
   <div class="top"><h1>Amministrazione prenotazioni</h1><button id="logout" hidden>Esci</button></div>
 
-  <!-- login -->
   <div class="card" id="login">
     <label for="pw">Password amministratore</label>
     <input id="pw" type="password" autocomplete="current-password">
@@ -42,10 +43,14 @@
     <div class="msg" id="loginMsg"></div>
   </div>
 
-  <!-- pannello -->
   <div id="panel" hidden>
+    <div class="card warn" id="faultsCard" hidden>
+      <b>⚠️ Guasti da risolvere</b>
+      <div id="faults"></div>
+    </div>
+
     <div class="card">
-      <b>Filtra</b>
+      <b>Filtra prenotazioni</b>
       <div class="row">
         <div><label for="from">Dal</label><input type="date" id="from"></div>
         <div><label for="to">Al</label><input type="date" id="to"></div>
@@ -67,31 +72,37 @@
       </div>
       <label for="aName">Nome / gruppo</label><input id="aName">
       <label for="aPhone">Telefono (facoltativo)</label><input id="aPhone" type="tel">
+      <label for="aEmail">Email (facoltativa: invia conferma e regole)</label><input id="aEmail" type="email">
       <label for="aReason">Motivo</label><input id="aReason">
       <button class="btn" id="addBtn">Aggiungi</button>
       <div class="msg" id="addMsg"></div>
+      <div id="rulesOut" hidden>
+        <label for="rulesText">Testo da incollare su WhatsApp</label>
+        <textarea id="rulesText" rows="9" readonly></textarea>
+        <button class="btn sec" id="copyBtn">📋 Copia testo</button>
+      </div>
     </div>
   </div>
 </main>
 
+<script src="config.js"></script>
 <script>
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz5e2B7WZKY4_cDc75aOnWyf4-k0mkrzybOgQJ-uiCpUYmtK2rpeZ-8VkkbvSW7PIFh/exec';   // <-- incolla lo stesso URL usato in index.html
-
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2,'0');
 const ymd = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const rn = id => (ROOMS[id] && ROOMS[id].name) || id;
+function mk(tag,txt,cls){ const e=document.createElement(tag); if(txt) e.textContent=txt; if(cls) e.className=cls; return e; }
 let password = sessionStorage.getItem('adminPw') || '';
 
 async function api(payload){
-  if (!APPS_SCRIPT_URL) throw new Error('Manca APPS_SCRIPT_URL in admin.html');
-  const res = await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({...payload,password})});
+  if (!CONFIG.APPS_SCRIPT_URL) throw new Error('Manca APPS_SCRIPT_URL in config.js');
+  const res = await fetch(CONFIG.APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({...payload,password})});
   return res.json();
 }
 function show(el,cls,text){ el.className='msg '+cls; el.textContent=text; }
 
 async function login(){
-  password = $('pw').value;
-  $('loginBtn').disabled = true;
+  password = $('pw').value; $('loginBtn').disabled = true;
   try{
     const r = await api({action:'admin_login'});
     if (r.ok){ sessionStorage.setItem('adminPw',password); enter(); }
@@ -101,27 +112,39 @@ async function login(){
 }
 function enter(){
   $('login').hidden=true; $('panel').hidden=false; $('logout').hidden=false;
-  const t=new Date(), e=new Date(Date.now()+60*864e5);
-  $('from').value=ymd(t); $('to').value=ymd(e); $('aDate').value=ymd(t);
-  load();
+  $('from').value=ymd(new Date()); $('to').value=ymd(new Date(Date.now()+60*864e5)); $('aDate').value=ymd(new Date());
+  load(); loadFaults();
 }
 $('loginBtn').onclick = login;
 $('pw').addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
 $('logout').onclick = ()=>{ sessionStorage.removeItem('adminPw'); location.reload(); };
-$('reload').onclick = load;
+$('reload').onclick = ()=>{ load(); loadFaults(); };
 $('roomFilter').onchange = load;
 
-let rooms = [];
+async function loadFaults(){
+  const r = await api({action:'admin_faults'});
+  const box = $('faults'); box.innerHTML='';
+  if (!r.ok || !r.faults.length){ $('faultsCard').hidden = true; return; }
+  $('faultsCard').hidden = false;
+  r.faults.forEach(f=>{
+    const d = mk('div',null,'ev'), info = mk('div');
+    info.append(mk('b',f.room+' · '+f.date), mk('div',f.description), mk('small', f.contact?('Contatto: '+f.contact):'Nessun contatto indicato'));
+    const b = mk('button','Risolto','done');
+    b.onclick = async ()=>{ b.disabled=true; const x=await api({action:'admin_fault_close',id:f.id}); if(x.ok) loadFaults(); else b.disabled=false; };
+    d.append(info,b); box.appendChild(d);
+  });
+}
+
+let roomsLoaded = false;
 async function load(){
   const list = $('list'); list.innerHTML='<p>Caricamento…</p>';
   const r = await api({action:'admin_list',from:$('from').value,to:$('to').value});
   if (!r.ok){ list.innerHTML=''; if(r.error==='Password errata'){ sessionStorage.removeItem('adminPw'); location.reload(); } return; }
-  if (!rooms.length){
-    rooms = r.rooms;
-    rooms.forEach(id=>{ $('roomFilter').add(new Option(id,id)); $('aRoom').add(new Option(id,id)); });
+  if (!roomsLoaded){
+    roomsLoaded = true;
+    r.rooms.forEach(id=>{ $('roomFilter').add(new Option(rn(id),id)); $('aRoom').add(new Option(rn(id),id)); });
   }
-  const f = $('roomFilter').value;
-  const evs = r.events.filter(e=>!f||e.room===f);
+  const f = $('roomFilter').value, evs = r.events.filter(e=>!f||e.room===f);
   list.innerHTML = '';
   if (!evs.length){ list.innerHTML='<div class="card">Nessuna prenotazione nel periodo.</div>'; return; }
   let lastDay = '';
@@ -129,19 +152,13 @@ async function load(){
     const day = e.start.slice(0,10);
     if (day!==lastDay){
       lastDay = day;
-      const h = document.createElement('div'); h.className='day';
-      h.textContent = new Date(day+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-      list.appendChild(h);
+      list.appendChild(mk('div',new Date(day+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),'day'));
     }
-    const d = document.createElement('div'); d.className='ev';
-    const info = document.createElement('div');
-    const b = document.createElement('b'); b.textContent = e.start.slice(11,16)+'–'+e.end.slice(11,16)+' · '+e.room;
-    const t = document.createElement('div'); t.textContent = e.title;
-    const s = document.createElement('small'); s.textContent = e.description||'';
-    info.append(b,t,s);
-    const x = document.createElement('button'); x.className='del'; x.textContent='Elimina';
+    const d = mk('div',null,'ev'), info = mk('div');
+    info.append(mk('b',e.start.slice(11,16)+'–'+e.end.slice(11,16)+' · '+rn(e.room)), mk('div',e.title), mk('small',e.description||''));
+    const x = mk('button','Elimina','del');
     x.onclick = async ()=>{
-      if (!confirm('Eliminare questa prenotazione?\n'+e.room+' '+e.start.slice(0,16).replace('T',' '))) return;
+      if (!confirm('Eliminare questa prenotazione?\n'+rn(e.room)+' '+e.start.slice(0,16).replace('T',' '))) return;
       x.disabled = true;
       const r = await api({action:'admin_delete',room:e.room,id:e.id});
       if (r.ok) load(); else { alert(r.error); x.disabled=false; }
@@ -151,11 +168,19 @@ async function load(){
 }
 
 $('addBtn').onclick = async ()=>{
-  const m = $('addMsg'); m.className='msg';
+  const m = $('addMsg'); m.className='msg'; $('rulesOut').hidden = true;
   const r = await api({action:'admin_add',room:$('aRoom').value,date:$('aDate').value,
     start:$('aStart').value,end:$('aEnd').value,name:$('aName').value.trim(),
-    phone:$('aPhone').value.trim(),reason:$('aReason').value.trim()});
-  if (r.ok){ show(m,'ok','Prenotazione aggiunta.'); load(); } else show(m,'err',r.error||'Errore');
+    phone:$('aPhone').value.trim(),email:$('aEmail').value.trim(),reason:$('aReason').value.trim()});
+  if (r.ok){
+    show(m,'ok','Prenotazione aggiunta.'+(r.emailSent?' Email con le regole inviata.':''));
+    $('rulesText').value = r.rulesText; $('rulesOut').hidden = false; load();
+  } else show(m,'err',r.error||'Errore');
+};
+$('copyBtn').onclick = async ()=>{
+  try{ await navigator.clipboard.writeText($('rulesText').value); $('copyBtn').textContent='✅ Copiato'; }
+  catch(e){ $('rulesText').select(); }
+  setTimeout(()=>$('copyBtn').textContent='📋 Copia testo',2000);
 };
 
 if (password) { api({action:'admin_login'}).then(r=>{ if(r.ok) enter(); }).catch(()=>{}); }

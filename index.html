@@ -38,6 +38,9 @@
   .others button.phone{background:var(--orange-bg);border-color:var(--orange)}
   .others b{display:block;font-size:1.05rem}
   .others small{color:#555}
+  .faultbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:6px}
+  .faultbar span{color:#444}
+  .linkbtn{border:1px solid #c9a227;background:#fff8dc;color:#6b5200;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
   /* modal */
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:10}
   .overlay.open{display:flex}
@@ -47,7 +50,7 @@
   .sheet .sub{color:var(--muted);margin:2px 0 12px}
   .close{float:right;border:0;background:#eee;border-radius:50%;width:36px;height:36px;font-size:1.2rem;cursor:pointer}
   label{display:block;font-weight:600;margin:12px 0 4px;font-size:.92rem}
-  input,textarea{width:100%;padding:11px;border:1px solid #bbb;border-radius:10px;font:inherit}
+  input,textarea,select{width:100%;padding:11px;border:1px solid #bbb;border-radius:10px;font:inherit;background:#fff}
   .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
   .slot{padding:10px 0;border:1px solid var(--green);background:#fff;border-radius:10px;font:inherit;cursor:pointer}
   .slot:disabled{background:var(--busy);border-color:var(--busy);color:#999;cursor:not-allowed;text-decoration:line-through}
@@ -58,9 +61,16 @@
   .btn:disabled{background:#aaa;cursor:not-allowed}
   .btn.phone{background:var(--orange);display:block;text-align:center;text-decoration:none}
   .btn.wa{background:#25D366;display:block;text-align:center;text-decoration:none}
+  .btn.sec{background:#e9e6dc;color:#222}
   .msg{margin-top:10px;padding:10px;border-radius:10px;display:none}
-  .msg.ok{display:block;background:#e3f5e8;color:#17602f}
   .msg.err{display:block;background:#fde7e7;color:#8f1d1d}
+  .okbox{background:#e3f5e8;color:#17602f;border-radius:12px;padding:12px;margin:10px 0;font-weight:600}
+  .rules{background:#fffaf0;border:1px solid #ecd9a8;border-radius:12px;padding:12px 12px 12px 14px;margin:10px 0}
+  .rules h4{margin:0 0 6px}
+  .rules ul{margin:0;padding-left:18px}
+  .rules li{margin:4px 0}
+  .faultlink{margin-top:14px;text-align:center}
+  .faultlink button{border:0;background:none;color:#6b5200;text-decoration:underline;font:inherit;cursor:pointer}
   .hp{position:absolute;left:-9999px}
   .demo{background:#fff3cd;color:#7a5b00;text-align:center;padding:6px;font-size:.85rem}
 </style>
@@ -86,6 +96,11 @@
     <h2>Altre stanze</h2>
     <div class="others" id="others"></div>
   </div>
+
+  <div class="card faultbar">
+    <span>Hai trovato qualcosa che non funziona?</span>
+    <button class="linkbtn" id="faultBtn">⚠️ Segnala un guasto</button>
+  </div>
 </main>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true">
@@ -97,42 +112,8 @@
   </div>
 </div>
 
+<script src="config.js"></script>
 <script>
-/* ===================== CONFIGURAZIONE ===================== */
-const CONFIG = {
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbz5e2B7WZKY4_cDc75aOnWyf4-k0mkrzybOgQJ-uiCpUYmtK2rpeZ-8VkkbvSW7PIFh/exec',      // incolla qui l'URL dell'app web di Google Apps Script
-  PHONE: '0444 000000',     // numero per chiamare (modifica!)
-  WHATSAPP: '393401457103', // numero WhatsApp con prefisso internazionale, senza + (es. 39333...)
-  OPEN_HOUR: 8,             // prima fascia oraria
-  CLOSE_HOUR: 23,           // chiusura (l'ultima fascia finisce alle 23:00)
-  MAX_DAYS_AHEAD: 90
-};
-
-/* mode: 'direct' = si prenota online | 'phone' = si prenota chiamando.
-   ATTENZIONE: i valori sotto sono un ESEMPIO, da correggere. */
-const ROOMS = {
-  A11:{name:'A11', floor:'1° piano', mode:'direct'},
-  A12:{name:'A12', floor:'1° piano', mode:'direct'},
-  A13:{name:'A13', floor:'1° piano', mode:'direct'},
-  C11:{name:'C11', floor:'1° piano', note:'ex-Scout', mode:'direct'},
-  C12:{name:'C12', floor:'1° piano', note:'Cucina', mode:'phone'},
-  C13:{name:'C13', floor:'1° piano', note:'Teatro', mode:'direct'},
-  C14:{name:'C14', floor:'1° piano', mode:'direct'},
-  C15:{name:'C15', floor:'1° piano', mode:'direct'},
-  MANSARDA:{name:'Mansarda', floor:'2° piano', mode:'direct'},
-  CAPPELLINA:{name:'Cappellina', floor:'2° piano', mode:'direct'},
-  A03:{name:'Sala prove (A03)', floor:'Piano terra', mode:'direct'},
-  A01:{name:'Ufficio stampante (A01)', floor:'Piano terra', mode:'direct'}
-};
-
-/* Disposizione sulla mappa: x, y, larghezza, altezza */
-const LAYOUT = {
-  A13:[75,222,117,192], A12:[75,414,117,198], A11:[267,447,111,165],
-  C14:[468,225,111,189], C15:[579,222,81,78], C13:[381,483,210,129],
-  C12:[672,483,186,117], C11:[696,69,135,195]
-};
-const OTHERS = ['MANSARDA','CAPPELLINA','A03','A01'];
-
 /* ===================== MAPPA ===================== */
 const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('map');
@@ -142,29 +123,27 @@ function el(tag, attrs, parent){
   (parent||svg).appendChild(e); return e;
 }
 function text(str, x, y, cls, parent){ const t = el('text',{x,y,class:cls},parent); t.textContent = str; return t; }
+function mk(tag, txt, cls){ const e=document.createElement(tag); if(txt) e.textContent=txt; if(cls) e.className=cls; return e; }
 
 function drawMap(){
   svg.innerHTML = '';
-  // corridoio / sfondo
   el('rect',{x:60,y:60,width:810,height:570,rx:10,fill:'#faf8f2',stroke:'#cfc9b8','stroke-width':2});
-  // elementi fissi
-  const S = (x,y,w,h,label)=>{ el('rect',{x,y,width:w,height:h,class:'static'}); if(label){ const t=text(label,x+w/2,y+h/2+4,'slabel'); } };
-  S(192,222,39,78,'');            text('scale',211,265,'slabel');
-  S(231,222,39,78,'');            text('ascens.',250,265,'slabel');
-  S(270,222,52,150,'');           text('bagno',296,300,'slabel');
-  S(322,222,53,150,'');           text('bagno',348,300,'slabel');
-  S(660,222,36,78,'');            text('scale',678,265,'slabel');
-  // stanze cliccabili
+  const S = (x,y,w,h)=> el('rect',{x,y,width:w,height:h,class:'static'});
+  S(192,222,39,78);  text('scale',211,265,'slabel');
+  S(231,222,39,78);  text('ascens.',250,265,'slabel');
+  S(270,222,52,150); text('bagno',296,300,'slabel');
+  S(322,222,53,150); text('bagno',348,300,'slabel');
+  S(660,222,36,78);  text('scale',678,265,'slabel');
   for (const id in LAYOUT){
     const [x,y,w,h] = LAYOUT[id], r = ROOMS[id];
-    const g = el('g',{tabindex:0,role:'button','aria-label':'Prenota '+r.name});
+    if (!r) continue;
+    const g = el('g',{tabindex:0,role:'button','aria-label':'Apri '+r.name});
     el('rect',{x,y,width:w,height:h,rx:6,class:'room '+r.mode},g);
     text(r.name,x+w/2,y+h/2,'rlabel',g);
     if (r.note) text(r.note,x+w/2,y+h/2+20,'rsub',g);
     g.addEventListener('click',()=>openRoom(id));
     g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openRoom(id);} });
   }
-  // bussola e strada
   text('N ↑',100,110,'slabel');
   text('VIA NAZIONALE',465,665,'slabel');
 }
@@ -172,54 +151,57 @@ function drawMap(){
 function drawOthers(){
   const box = document.getElementById('others'); box.innerHTML='';
   OTHERS.forEach(id=>{
-    const r = ROOMS[id], b = document.createElement('button');
-    b.className = r.mode;
-    b.innerHTML = '<b>'+r.name+'</b><small>'+r.floor+' · '+(r.mode==='direct'?'prenotazione online':'su richiesta')+'</small>';
+    const r = ROOMS[id]; if(!r) return;
+    const b = mk('button'); b.className = r.mode;
+    b.append(mk('b',r.name), mk('small',r.floor+' · '+(r.mode==='direct'?'prenotazione online':'su richiesta')));
     b.onclick = ()=>openRoom(id);
     box.appendChild(b);
   });
 }
 
-/* ===================== DISPONIBILITÀ ===================== */
+/* ===================== DISPONIBILITÀ / INVIO ===================== */
 const isDemo = !CONFIG.APPS_SCRIPT_URL;
 if (isDemo) document.getElementById('demoBar').hidden = false;
 
 const pad = n => String(n).padStart(2,'0');
 const todayStr = () => { const d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); };
 const toMs = (date,h,m=0) => new Date(date+'T'+pad(h)+':'+pad(m)+':00').getTime();
-
 function hash(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h); }
 
 async function loadBusy(room, date){
   if (!isDemo){
-    const url = CONFIG.APPS_SCRIPT_URL+'?action=busy&room='+encodeURIComponent(room)+'&date='+date;
-    const res = await fetch(url); const data = await res.json();
+    const res = await fetch(CONFIG.APPS_SCRIPT_URL+'?action=busy&room='+encodeURIComponent(room)+'&date='+date);
+    const data = await res.json();
     if (data.error) throw new Error(data.error);
     return data.busy.map(b=>({s:new Date(b.start).getTime(), e:new Date(b.end).getTime()}));
   }
-  // demo: qualche fascia occupata finta + prenotazioni salvate in locale
-  const busy = [];
-  const h = hash(room+date);
-  const start = CONFIG.OPEN_HOUR + (h % 6);
+  const busy = [], h = hash(room+date), start = CONFIG.OPEN_HOUR + (h % 6);
   busy.push({s:toMs(date,start), e:toMs(date,start+2)});
-  const saved = JSON.parse(localStorage.getItem('demoBookings')||'[]');
-  saved.filter(b=>b.room===room&&b.date===date).forEach(b=>busy.push({s:b.s,e:b.e}));
+  JSON.parse(localStorage.getItem('demoBookings')||'[]')
+    .filter(b=>b.room===room&&b.date===date).forEach(b=>busy.push({s:b.s,e:b.e}));
   return busy;
 }
 
+async function post(payload){
+  const res = await fetch(CONFIG.APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify(payload)});
+  return res.json();
+}
 async function sendBooking(p){
-  if (!isDemo){
-    const res = await fetch(CONFIG.APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify(p)});
-    return await res.json();
-  }
+  if (!isDemo) return post(p);
   const [sh,sm]=p.start.split(':').map(Number), [eh,em]=p.end.split(':').map(Number);
   const saved = JSON.parse(localStorage.getItem('demoBookings')||'[]');
   saved.push({room:p.room,date:p.date,s:toMs(p.date,sh,sm),e:toMs(p.date,eh,em)});
   localStorage.setItem('demoBookings',JSON.stringify(saved));
+  return {ok:true, emailSent:false, rules:['(Demo) Le vere regole si scrivono in Code.gs.','Lascia la sala in ordine.','Segnala eventuali guasti dal sito.']};
+}
+async function sendFault(p){
+  if (!isDemo) return post({action:'report',...p});
+  const saved = JSON.parse(localStorage.getItem('demoFaults')||'[]'); saved.push(p);
+  localStorage.setItem('demoFaults',JSON.stringify(saved));
   return {ok:true};
 }
 
-/* ===================== FINESTRA DI PRENOTAZIONE ===================== */
+/* ===================== FINESTRA ===================== */
 const overlay = document.getElementById('overlay');
 const mBody = document.getElementById('mBody');
 let current = null, busy = [], sel = null, slots = [];
@@ -228,21 +210,31 @@ function closeModal(){ overlay.classList.remove('open'); document.body.style.ove
 document.getElementById('closeBtn').onclick = closeModal;
 overlay.addEventListener('click',e=>{ if(e.target===overlay) closeModal(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+document.getElementById('faultBtn').onclick = ()=>openFault('');
+
+function openModal(title, sub){
+  document.getElementById('mTitle').textContent = title;
+  document.getElementById('mSub').textContent = sub||'';
+  overlay.classList.add('open'); document.body.style.overflow='hidden';
+}
+function addFaultLink(id){
+  const d = mk('div',null,'faultlink'), b = mk('button','⚠️ Segnala un guasto in questa sala');
+  b.onclick = ()=>openFault(id); d.appendChild(b); mBody.appendChild(d);
+}
 
 function openRoom(id){
   current = id; const r = ROOMS[id];
-  document.getElementById('mTitle').textContent = r.name;
-  document.getElementById('mSub').textContent = r.floor + (r.note?' · '+r.note:'');
-  overlay.classList.add('open'); document.body.style.overflow='hidden';
+  openModal(r.name, r.floor + (r.note?' · '+r.note:''));
 
   if (r.mode==='phone'){
     const wa = 'https://wa.me/'+CONFIG.WHATSAPP+'?text='+encodeURIComponent(
-      'Buongiorno, vorrei prenotare la sala '+r.name+(r.note?' ('+r.note+')':'')+'. Data e orario: … Nome/gruppo: …');
+      'Buongiorno, vorrei prenotare la sala '+r.name+'. Data e orario: … Nome/gruppo: …');
     mBody.innerHTML =
       '<p>Questa sala si prenota <b>su richiesta</b>: chiama oppure scrivi su WhatsApp e attendi la conferma.</p>'+
       '<a class="btn phone" href="tel:'+CONFIG.PHONE.replace(/\s/g,'')+'">📞 Chiama '+CONFIG.PHONE+'</a>'+
       '<a class="btn wa" href="'+wa+'" target="_blank" rel="noopener">💬 Scrivi su WhatsApp</a>'+
-      '<p class="hint">Indica sala, data, orario e nome del gruppo. La prenotazione è valida solo dopo la nostra risposta.</p>';
+      '<p class="hint">Indica sala, data, orario e nome del gruppo. Con la conferma riceverai anche le regole da seguire.</p>';
+    addFaultLink(id);
     return;
   }
   const max = new Date(Date.now()+CONFIG.MAX_DAYS_AHEAD*864e5);
@@ -257,23 +249,26 @@ function openRoom(id){
     '<form id="form" autocomplete="on">'+
       '<label for="name">Nome e cognome</label><input id="name" required maxlength="80">'+
       '<label for="phone">Telefono</label><input id="phone" type="tel" required maxlength="25">'+
+      '<label for="email">Email (facoltativa: ti inviamo le regole da seguire)</label><input id="email" type="email" maxlength="100">'+
       '<label for="reason">Gruppo / motivo</label><textarea id="reason" rows="2" required maxlength="200"></textarea>'+
       '<input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">'+
       '<button class="btn" id="submit" type="submit" disabled>Prenota</button>'+
     '</form>'+
     '<div class="msg" id="msg"></div>';
+  addFaultLink(id);
   document.getElementById('date').addEventListener('change',refresh);
   document.getElementById('form').addEventListener('submit',submit);
   refresh();
 }
 
 async function refresh(){
-  const date = document.getElementById('date').value;
+  const dateEl = document.getElementById('date'); if(!dateEl) return;
+  const date = dateEl.value;
   sel = null; updateSummary();
   const box = document.getElementById('slots');
   box.innerHTML = '<div class="hint" style="grid-column:1/-1">Controllo disponibilità…</div>';
   try { busy = await loadBusy(current,date); }
-  catch(err){ box.innerHTML = '<div class="msg err" style="display:block;grid-column:1/-1">Impossibile leggere il calendario. Riprova.</div>'; return; }
+  catch(err){ box.innerHTML = '<div class="msg err" style="grid-column:1/-1">Impossibile leggere il calendario. Riprova.</div>'; return; }
   renderSlots(date);
 }
 
@@ -284,13 +279,11 @@ function renderSlots(date){
     const s = toMs(date,h), e = toMs(date,h+1);
     const taken = busy.some(b=>b.s<e && b.e>s) || e<=now;
     const i = slots.length; slots.push({h,taken});
-    const b = document.createElement('button');
-    b.type='button'; b.className='slot'; b.textContent=pad(h)+':00'; b.disabled=taken;
+    const b = mk('button',pad(h)+':00','slot'); b.type='button'; b.disabled=taken;
     b.onclick=()=>pick(i); box.appendChild(b);
   }
   paint();
 }
-
 function pick(i){
   if (!sel || sel.a!==sel.b){ sel={a:i,b:i}; }
   else {
@@ -301,9 +294,7 @@ function pick(i){
   paint(); updateSummary();
 }
 function paint(){
-  document.querySelectorAll('.slot').forEach((b,i)=>{
-    b.classList.toggle('sel', !!sel && i>=sel.a && i<=sel.b);
-  });
+  document.querySelectorAll('.slot').forEach((b,i)=>b.classList.toggle('sel', !!sel && i>=sel.a && i<=sel.b));
 }
 function range(){
   if(!sel) return null;
@@ -319,7 +310,7 @@ function updateSummary(){
 
 async function submit(ev){
   ev.preventDefault();
-  if (document.getElementById('website').value) return; // anti-spam
+  if (document.getElementById('website').value) return;
   const r = range(); if(!r) return;
   const btn = document.getElementById('submit'), msg = document.getElementById('msg');
   btn.disabled = true; btn.textContent='Invio…'; msg.className='msg';
@@ -327,22 +318,66 @@ async function submit(ev){
     room:current, date:document.getElementById('date').value, start:r.start, end:r.end,
     name:document.getElementById('name').value.trim(),
     phone:document.getElementById('phone').value.trim(),
+    email:document.getElementById('email').value.trim(),
     reason:document.getElementById('reason').value.trim()
   };
   try{
     const res = await sendBooking(payload);
-    if (res.ok){
-      msg.className='msg ok';
-      msg.textContent='✅ Prenotazione confermata: '+ROOMS[current].name+', '+payload.date+' dalle '+r.start+' alle '+r.end+'.';
-    } else {
-      msg.className='msg err';
-      msg.textContent='⚠️ '+(res.error||'Fascia non più disponibile. Scegline un\'altra.');
-    }
+    if (res.ok){ showBooked(payload,res); return; }
+    msg.className='msg err'; msg.textContent='⚠️ '+(res.error||'Fascia non più disponibile. Scegline un\'altra.');
   }catch(e){
     msg.className='msg err'; msg.textContent='⚠️ Errore di connessione. Riprova.';
   }
   btn.textContent='Prenota';
   await refresh();
+}
+
+function showBooked(p,res){
+  mBody.innerHTML = '';
+  const when = p.date.split('-').reverse().join('/')+' dalle '+p.start+' alle '+p.end;
+  mBody.append(mk('div','✅ Prenotazione confermata: '+ROOMS[p.room].name+', '+when,'okbox'));
+  if (res.emailSent) mBody.append(mk('p','📧 Ti abbiamo inviato una email con la conferma e le regole.'));
+  const box = mk('div',null,'rules');
+  box.append(mk('h4','Regole da seguire'));
+  const ul = mk('ul'); (res.rules||[]).forEach(t=>ul.append(mk('li',t))); box.append(ul);
+  mBody.append(box);
+  if (!res.emailSent) mBody.append(mk('p','Fai uno screenshot o salva queste regole: servono il giorno della prenotazione.','hint'));
+  const c = mk('button','Chiudi','btn sec'); c.onclick = closeModal; mBody.append(c);
+  addFaultLink(p.room);
+}
+
+/* ===================== SEGNALA UN GUASTO ===================== */
+function openFault(preId){
+  openModal('Segnala un guasto','L\'amministratore riceverà subito la segnalazione.');
+  const opts = Object.keys(ROOMS).map(id=>'<option value="'+id+'"'+(id===preId?' selected':'')+'>'+
+    ROOMS[id].name.replace(/</g,'&lt;')+' ('+ROOMS[id].floor+')</option>').join('');
+  mBody.innerHTML =
+    '<form id="fform">'+
+      '<label for="froom">Dove?</label><select id="froom" required><option value="">Seleziona la sala…</option>'+opts+'</select>'+
+      '<label for="fdesc">Cosa non funziona?</label><textarea id="fdesc" rows="4" required minlength="5" maxlength="500" placeholder="Es. la luce non si accende, il riscaldamento è rotto, perdita d\'acqua…"></textarea>'+
+      '<label for="fcontact">Come ti contattiamo? (facoltativo)</label><input id="fcontact" maxlength="100" placeholder="Telefono o email">'+
+      '<input class="hp" id="fweb" tabindex="-1" autocomplete="off" aria-hidden="true">'+
+      '<button class="btn" id="fsubmit" type="submit">Invia segnalazione</button>'+
+    '</form><div class="msg" id="fmsg"></div>';
+  document.getElementById('fform').addEventListener('submit', async ev=>{
+    ev.preventDefault();
+    const btn = document.getElementById('fsubmit'), msg = document.getElementById('fmsg');
+    btn.disabled = true; btn.textContent='Invio…'; msg.className='msg';
+    try{
+      const res = await sendFault({room:document.getElementById('froom').value,
+        description:document.getElementById('fdesc').value.trim(),
+        contact:document.getElementById('fcontact').value.trim(),
+        website:document.getElementById('fweb').value});
+      if (res.ok){
+        mBody.innerHTML='';
+        mBody.append(mk('div','✅ Segnalazione inviata. Grazie!','okbox'));
+        const c = mk('button','Chiudi','btn sec'); c.onclick=closeModal; mBody.append(c);
+        return;
+      }
+      msg.className='msg err'; msg.textContent='⚠️ '+(res.error||'Errore');
+    }catch(e){ msg.className='msg err'; msg.textContent='⚠️ Errore di connessione. Riprova.'; }
+    btn.disabled=false; btn.textContent='Invia segnalazione';
+  });
 }
 
 drawMap(); drawOthers();
